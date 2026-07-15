@@ -1,0 +1,192 @@
+// Prisma schema — see SPEC.md §5 for the data model this mirrors.
+//
+// Prisma 7 no longer takes connection URLs here: CLI commands (migrate,
+// studio) read theirs from prisma.config.ts (DIRECT_URL — Neon's unpooled
+// connection, required for DDL); the app's own PrismaClient gets its
+// connection independently at runtime via a driver adapter, pointed at
+// DATABASE_URL (Neon's pooled connection) — see src/lib/prisma.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+
+  sessions         Session[]
+  challengePlan    ChallengePlan?
+  weekPlans        WeekPlan[]
+  dailyEntries     DailyEntry[]
+  weeklyReviews    WeeklyReview[]
+  mirrorItems      MirrorItem[]
+  cookieJarEntries CookieJarEntry[]
+  settings         AppSettings?
+}
+
+// The session token itself is hashed before being stored as `id` — the
+// raw token only ever lives in the client's cookie. See SPEC.md §6.
+model Session {
+  id        String   @id
+  userId    String
+  expiresAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum ChallengeStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+model ChallengePlan {
+  id        String          @id @default(cuid())
+  userId    String          @unique
+  startDate DateTime
+  status    ChallengeStatus @default(ACTIVE)
+  createdAt DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum WeekCompletionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETE
+}
+
+model WeekPlan {
+  id               String               @id @default(cuid())
+  userId           String
+  weekNumber       Int
+  theme            String
+  focus            String
+  objectives       String[]
+  completionStatus WeekCompletionStatus @default(NOT_STARTED)
+  notes            String?              @db.Text
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekNumber])
+  @@index([userId])
+}
+
+model DailyEntry {
+  id     String   @id @default(cuid())
+  userId String
+  date   DateTime @db.Date
+
+  moodEnergy               Int
+  accountabilityMirrorDone Boolean
+  hardTruthFaced           String?  @db.Text
+  mainTask                 String
+  mainTaskCompleted        Boolean
+  discomfortChallengeDone  Boolean
+  discomfortChallengeNotes String?  @db.Text
+  pushedPastFirstUrge      Boolean
+  fortyPercentRuleMoment   String?  @db.Text
+  cookieJarUsed            Boolean
+  pastWinRecalled          String?  @db.Text
+  notes                    String?  @db.Text
+  tags                     String[]
+  dayScore                 Int
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, date])
+  @@index([userId])
+}
+
+model WeeklyReview {
+  id              String   @id @default(cuid())
+  userId          String
+  weekNumber      Int
+  wins            String?  @db.Text
+  excuses         String?  @db.Text
+  failures        String?  @db.Text
+  lessons         String?  @db.Text
+  tightenNextWeek String?  @db.Text
+  weeklyScore     Int?
+  completed       Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekNumber])
+  @@index([userId])
+}
+
+enum MirrorItemType {
+  INSECURITY
+  GOAL
+  STANDARD
+  NON_NEGOTIABLE
+}
+
+enum MirrorItemStatus {
+  ACTIVE
+  ACHIEVED
+  REMOVED
+}
+
+model MirrorItem {
+  id        String           @id @default(cuid())
+  userId    String
+  type      MirrorItemType
+  status    MirrorItemStatus @default(ACTIVE)
+  text      String           @db.Text
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model CookieJarEntry {
+  id               String   @id @default(cuid())
+  userId           String
+  title            String
+  description      String   @db.Text
+  obstacleOvercome String   @db.Text
+  provesWhat       String   @db.Text
+  category         String
+  dateAdded        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum ThemePreference {
+  SYSTEM
+  LIGHT
+  DARK
+}
+
+// Scoring overrides are stored as JSON so per-user overrides of
+// lib/scoring.ts's SCORING map can be added later without a migration.
+model AppSettings {
+  id               String          @id @default(cuid())
+  userId           String          @unique
+  themePreference  ThemePreference @default(SYSTEM)
+  scoringOverrides Json?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

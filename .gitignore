@@ -11,6 +11,9 @@
 next-env.d.ts
 *.tsbuildinfo
 
+# prisma (generated client — regenerated via `prisma generate`, see postinstall)
+/src/generated/prisma
+
 # environment (keep .env.example tracked)
 .env
 .env.local
@@ -34,3 +37,5 @@ yarn-error.log*
 
 # personal local tool settings (not shared)
 .claude/settings.local.json
+
+/src/generated/prisma
