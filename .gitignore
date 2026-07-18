@@ -37,5 +37,3 @@ yarn-error.log*
 
 # personal local tool settings (not shared)
 .claude/settings.local.json
-
-/src/generated/prisma
